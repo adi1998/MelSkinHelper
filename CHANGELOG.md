@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Generalize the script to avoid having to update for each new component.
+
 ## [0.2.0] - 2026-04-05
 
 - use cg3h instead of deppth2 to fix mip levels not being created

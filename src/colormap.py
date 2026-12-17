@@ -29,14 +29,6 @@ def hue_shift(image_path, hue_shift=50):
         # new_img.show()
         return new_img
 
-def replace_pixels(base_img, input_img):
-    if input_img == None :
-        return base_img
-    base_img.paste(input_img,mask = input_img)
-    # base_img.show()
-    # input_img.close()
-    return base_img
-
 def create_gradient(points):
     gmap = []
     points = sorted(points,key = lambda x:x[0])
@@ -77,15 +69,15 @@ def apply_gradient(image_path, gradient):
         # new_img.show()
         return new_img
 
-def gradient_map_hair(image_path, color):
-    gmap = create_gradient([ (166,color[0],color[1],color[2])])
+def gradient_map(image_path, gradient):
+    gmap = create_gradient([gradient])
     return apply_gradient(image_path, gmap)
 
-def gradient_map_dress(image_path, color, bright=False):
-    gmap = create_gradient([ (110,color[0],color[1],color[2]) ])
-    if bright:
-        gmap = create_gradient([ (130,color[0],color[1],color[2]) ])
-    return apply_gradient(image_path, gmap)
+def apply_mask(image, mask_path):
+    image = image.copy()
+    mask = Image.open(mask_path).convert("L")
+    image.putalpha(mask)
+    return image
 
 def rgb(string):
     return tuple([int(i.strip()) for i in string.split(",")])
@@ -111,46 +103,45 @@ def create_texture_array(source_folder, prefix):
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--path", type=str, required=True)
-parser.add_argument("--dress", type=rgb)
-parser.add_argument("--hair", type=rgb)
+parser.add_argument("--target_folder", type=str, required=True, help="Relative to --path")
+parser.add_argument("--target_image", type=str, required=True)
+parser.add_argument("--pkg_name", type=str, required=True)
+
+parser.add_argument("--gradient", nargs=5, action="append", default=[], metavar=("PATH", "MID_POINT", "R", "G", "B"))
+parser.add_argument("--hue", nargs=2, action="append", default=[], metavar=("PATH", "HUE"))
+parser.add_argument("--hue_with_mask", nargs=3, action="append", default=[], metavar=("PATH", "HUE", "MASK_PATH"))
 parser.add_argument("--base", type=str)
-parser.add_argument("--arm", type=hue)
-parser.add_argument("--bright", action="store_true")
 
 args, _ = parser.parse_known_args()
 input_folder = args.path
-atlas_path = os.path.join(input_folder,"None.png")
+atlas_path = os.path.join(input_folder, "None.png")
 if args.base != None:
     atlas_path = os.path.join(input_folder,f"{args.base}.png")
-dress_path = os.path.join(input_folder,"dress.png")
-if args.bright:
-    dress_path = os.path.join(input_folder,"dress-bright.png")
-hair_path = os.path.join(input_folder,"hair.png")
-arm_path = os.path.join(input_folder,"arm.png")
-dress_hue_path = os.path.join(input_folder,"dress_hue.png")
-custom_path = os.path.join(input_folder,"Custom/custom.png")
+custom_path = os.path.join(input_folder, args.target_folder, args.target_image)
+
+gradients = [(p, (int(mp), int(r), int(g), int(b))) for p, mp, r, g, b in args.gradient]
+hue_shifts = [(p, hue(h)) for p, h in args.hue]
+hue_shift_with_masks = [(p, hue(h), mask_path) for p, h, mask_path in args.hue_with_mask]
 
 modified_layers = []
 
-if args.dress:
-    modified_layers.append(gradient_map_dress(dress_path, args.dress, args.bright))
+for path, gradient in gradients:
+    modified_layers.append(gradient_map(path, gradient))
 
-if args.hair:
-    modified_layers.append(gradient_map_hair(hair_path, args.hair))
+for path, hue in hue_shifts:
+    modified_layers.append(hue_shift(path, hue))
 
-if args.arm != None:
-    modified_layers.append(hue_shift(arm_path, args.arm))
-# shifted.save(dress_hue_path)
+for path, hue, mask_path in hue_shift_with_masks:
+    modified_layers.append(apply_mask(hue_shift(path, hue), mask_path))
 
 img = Image.open(atlas_path)
 
 for layer in modified_layers:
     img = Image.alpha_composite(img, layer)
 
-# new_hair.show()
 img.save(custom_path)
 
-source_folder = os.path.join(input_folder, "Custom")
-target_folder = os.path.join(input_folder, "zerp-MelSkinCustom")
+source_folder = os.path.join(input_folder, args.target_folder)
+target_folder = os.path.join(input_folder, args.pkg_name)
 
-pkg_builder.build_standalone_pkg(create_texture_array(source_folder, "zerp-MelSkinCustom\\"), target_folder + ".pkg")
+pkg_builder.build_standalone_pkg(create_texture_array(source_folder, f"{args.pkg_name}\\"), target_folder + ".pkg")
